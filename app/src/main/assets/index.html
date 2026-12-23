@@ -108,10 +108,116 @@ function getBetLabelForKey(type,numero){if(type==='boul')return 'BOUL '+numero;i
 function findDuplicateBet(type,numero,ex){let k=getBetKey(type,numero);if(!k)return null;let f=null;document.querySelectorAll('.betRow:not(.gratis)').forEach(r=>{if(r===ex)return;let j=r.querySelector('.jeu'),b=r.querySelector('.boul');if(j&&b&&getBetKey(j.value,b.value.trim())===k)f={row:r};});return f;}
 function checkDuplicateOnInput(inp){let row=inp.closest('.betRow');if(!row)return false;let jeu=row.querySelector('.jeu').value;let num=inp.value.trim();if(num.length<getChifRequis(jeu))return false;if(findDuplicateBet(jeu,num,row)){alert('❌ '+getBetLabelForKey(jeu,num)+' deja nan fich la! Pa ka mete 2 fwa.');inp.value='';inp.focus();updFast();renderGratisPreview();return true;}return false;}
 function findDuplicatesInBets(bets){let seen={},d=[];bets.forEach(b=>{let k=getBetKey(b.type,b.numero);if(seen[k])d.push(b);else seen[k]=true;});return d;}
-function getGlobalLimitForJeu(jeu,tiraj){let l={bor:5000,mar:200,l3:500,l4:30,l5:20};if(DB.limites&&DB.limites.global)Object.assign(l,DB.limites.global);if(tiraj){if(DB.limites[tiraj+'_GLOBAL'])Object.assign(l,DB.limites[tiraj+'_GLOBAL']);if(DB.limites[tiraj+'_ALL'])Object.assign(l,DB.limites[tiraj+'_ALL']);}if(jeu==='boul')return l.bor;if(jeu==='maryaj')return l.mar;if(jeu==='loto3')return l.l3;if(jeu==='loto4')return l.l4;if(jeu==='loto5')return l.l5;return 5000;}
-function getGlobalSoldForBet(type,numero,tiraj){let key=getBetKey(type,numero);if(!key)return 0;let today=getLockedHaitiDate();let myP=CUR?CUR.proprioId:null;let tot=0;Object.values(DB.tickets||{}).forEach(t=>{if(!t||isTicketAnile(t))return;if((t.dateHaiti||t.date||'').slice(0,10)!==today)return;if(myP&&t.proprioId&&String(t.proprioId)!==String(myP))return;let ts=t.tirages||[t.tirage]||[];if(!ts.some(x=>normalizeTirage(x)===normalizeTirage(tiraj)))return;(t.bets||[]).forEach(b=>{if(getBetKey(b.type,b.numero)===key)tot+=parseFloat(b.mise||0);});});return tot;}
-function getReteGlobal(type,numero,tiraj){let lim=getGlobalLimitForJeu(type,tiraj);let deja=getGlobalSoldForBet(type,numero,tiraj);return {lim:lim,deja:deja,rete:Math.max(0,lim-deja)};}
-function checkGlobalLimit(bets,tirages){let e=[];bets.forEach(b=>{tirages.forEach(t=>{let r=getReteGlobal(b.type,b.numero,t);let nouvo=r.deja+parseFloat(b.mise||0);if(nouvo>r.lim)e.push({bet:b,tiraj:t,lim:r.lim,deja:r.deja,nouvo:nouvo,reste:r.rete});});});return e;}
+function getGlobalLimitForJeu(jeu, tiraj){
+  let def = {bor:5000, mar:200, l3:500, l4:30, l5:20};
+  let l = {...def};
+  // 1. GLOBAL an premye
+  if(DB.limites && DB.limites.global) Object.assign(l, DB.limites.global);
+  if(DB.limites && DB.limites.GLOBAL_ALL) Object.assign(l, DB.limites.GLOBAL_ALL);
+  if(DB.limites && DB.limites.GLOBAL_GLOBAL) Object.assign(l, DB.limites.GLOBAL_GLOBAL);
+
+  // 2. Si gen limit espesifik pou tiraj sa a, li pran priyorite sou GLOBAL
+  if(tiraj){
+    let nT = normalizeTirage(tiraj);
+    // Chèche pa non normalize — paske kle nan Firebase ka gen espas / majiskil diferan
+    for(let k in (DB.limites || {})){
+      if(normalizeTirage(k.replace('_GLOBAL','').replace('_ALL','')) === nT){
+        if(k.endsWith('_GLOBAL') || k.endsWith('_ALL')){
+          let o = DB.limites[k];
+          if(o && typeof o === 'object') Object.assign(l, o);
+        }
+      }
+    }
+    // Ak kle dirèk tou
+    if(DB.limites[tiraj+'_GLOBAL']) Object.assign(l, DB.limites[tiraj+'_GLOBAL']);
+    if(DB.limites[tiraj+'_ALL']) Object.assign(l, DB.limites[tiraj+'_ALL']);
+  }
+  if(jeu==='boul') return l.bor;
+  if(jeu==='maryaj') return l.mar;
+  if(jeu==='l3') return l.l3;
+  if(jeu==='l4') return l.l4;
+  if(jeu==='l5') return l.l5;
+  return Infinity;
+}
+  function getGlobalSoldForBet(jeu, numero, tiraj){
+  let today = getLockedHaitiDate();
+  let tot = 0;
+  let nT = normalizeTirage(tiraj);
+  let numNorm = String(numero || '').replace(/\D/g,'');
+  // Boul = 2 chif, L3 = 3 chif, L4 = 4, L5 = 5
+  if(jeu==='boul') numNorm = numNorm.slice(-2).padStart(2,'0');
+  if(jeu==='l3') numNorm = numNorm.slice(-3).padStart(3,'0');
+  if(jeu==='l4') numNorm = numNorm.slice(-4).padStart(4,'0');
+  if(jeu==='l5') numNorm = numNorm.slice(-5).padStart(5,'0');
+
+  Object.values(DB.tickets || {}).forEach(function(t){
+    if(!t || t.annule===true) return;
+    // Dat — aksepte dateHaiti oswa date
+    let d = (t.dateHaiti || t.date || '').toString().slice(0,10);
+    if(d !== today) return;
+    // Proprio — si fich la gen proprioId epi li diferan, sote l. Si li pa genyen, konte l.
+    // Sa a se koreksyon an: anvan li te ap sote tout fich si MY_PROPRIO_ID te diferan menm yon ti kras
+    if(MY_PROPRIO_ID && t.proprioId && String(t.proprioId) !== String(MY_PROPRIO_ID)) return;
+
+    // Tiraj — tcheke tout tiraj fich la genyen
+    let tirages = t.tirages || (t.tirage ? [t.tirage] : []);
+    let okTiraj = false;
+    tirages.forEach(function(x){
+      if(normalizeTirage(x) === nT) okTiraj = true;
+    });
+    if(!okTiraj) return;
+
+    // Bets — ka yon array oswa yon objè
+    let bets = Array.isArray(t.bets) ? t.bets : Object.values(t.bets || {});
+    bets.forEach(function(b){
+      if(!b) return;
+      if(b.type !== jeu) return;
+      let bn = String(b.numero || '').replace(/\D/g,'');
+      if(jeu==='boul') bn = bn.slice(-2).padStart(2,'0');
+      if(jeu==='l3') bn = bn.slice(-3).padStart(3,'0');
+      if(jeu==='l4') bn = bn.slice(-4).padStart(4,'0');
+      if(jeu==='l5') bn = bn.slice(-5).padStart(5,'0');
+      if(bn === numNorm){
+        tot += parseFloat(b.mise || 0) || 0;
+      }
+    });
+  });
+  return tot;
+}
+  function getReteGlobal(jeu, numero, tiraj){
+  let lim = getGlobalLimitForJeu(jeu, tiraj);
+  if(!isFinite(lim)) return Infinity;
+  let sold = getGlobalSoldForBet(jeu, numero, tiraj);
+  return lim - sold;
+}
+
+async function checkGlobalLimit(bets, tiraj){
+  // Refresh tickets fre — sinon total la ap rete 0
+  try{
+    let snap = await db.ref('tickets').once('value');
+    DB.tickets = snap.val() || {};
+  }catch(e){}
+  for(let b of (bets || [])){
+    let lim = getGlobalLimitForJeu(b.type, tiraj);
+    if(!isFinite(lim)) continue;
+    let sold = getGlobalSoldForBet(b.type, b.numero, tiraj);
+    let rete = lim - sold;
+    let mise = parseFloat(b.mise || 0) || 0;
+    if(mise > rete){
+      return {
+        ok:false,
+        msg: '⛔ LIMIT GLOBAL RIVE: ' + b.type.toUpperCase() + ' ' + b.numero + ' nan ' + tiraj + ' — Deja vann $' + sold + ' / Limit $' + lim + '. Rete sèlman: $' + Math.max(0, rete)
+      };
+    }
+  }
+  return {ok:true};
+}
+  // Anvan save, tcheke global la
+let g = await checkGlobalLimit(betsToSave, selT);
+if(!g.ok){
+  alert(g.msg);
+  return;
+}
 function getTirajForVendeur(){try{let base=Object.fromEntries(TIRAJ_DEFAULT);let f={};TIRAJ_26.forEach(n=>{if(base[n])f[n]=base[n];});let pid=CUR?CUR.proprioId:null;let vk=CUR?CUR._key:null;if(pid&&DB.tiragesByProprio[pid]){let tmp={};Object.entries(DB.tiragesByProprio[pid]).forEach(kv=>{if(TIRAJ_26.includes(kv[0]))tmp[kv[0]]=kv[1].heure||kv[1]||f[kv[0]]||'12:00';});if(Object.keys(tmp).length)f=tmp;}if(vk&&DB.tiragesByVendeur&&DB.tiragesByVendeur[vk]&&Array.isArray(DB.tiragesByVendeur[vk])&&DB.tiragesByVendeur[vk].length){let ff={};DB.tiragesByVendeur[vk].forEach(it=>{let nm=typeof it==='string'?it:(it.nom||it.tirage||'');if(TIRAJ_26.includes(nm))ff[nm]=f[nm]||'12:00';});if(Object.keys(ff).length)f=ff;}let fin={};TIRAJ_26.forEach(n=>{if(f[n])fin[n]=f[n];else if(HEURES_MAP_FIX[normalizeTirage(n)])fin[n]=HEURES_MAP_FIX[normalizeTirage(n)];});return Object.keys(fin).length?fin:Object.fromEntries(TIRAJ_DEFAULT);}catch(e){return Object.fromEntries(TIRAJ_DEFAULT);}}
 function getHaitiNowVendeur(){try{return new Date(new Date().toLocaleString('en-US',{timeZone:'America/Port-au-Prince'}));}catch(e){return new Date();}}
 function parseHeureV(h){let p=(h||'00:00').split(':');return {h:+p[0]||0,m:+p[1]||0};}
