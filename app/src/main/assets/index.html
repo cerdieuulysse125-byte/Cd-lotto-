@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ht">
 <head>
-<meta charset="UTF-8"> 
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>C&D VERITE - V36.7.43</title>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
@@ -108,6 +108,10 @@ function getBetLabelForKey(type,numero){if(type==='boul')return 'BOUL '+numero;i
 function findDuplicateBet(type,numero,ex){let k=getBetKey(type,numero);if(!k)return null;let f=null;document.querySelectorAll('.betRow:not(.gratis)').forEach(r=>{if(r===ex)return;let j=r.querySelector('.jeu'),b=r.querySelector('.boul');if(j&&b&&getBetKey(j.value,b.value.trim())===k)f={row:r};});return f;}
 function checkDuplicateOnInput(inp){let row=inp.closest('.betRow');if(!row)return false;let jeu=row.querySelector('.jeu').value;let num=inp.value.trim();if(num.length<getChifRequis(jeu))return false;if(findDuplicateBet(jeu,num,row)){alert('❌ '+getBetLabelForKey(jeu,num)+' deja nan fich la! Pa ka mete 2 fwa.');inp.value='';inp.focus();updFast();renderGratisPreview();return true;}return false;}
 function findDuplicatesInBets(bets){let seen={},d=[];bets.forEach(b=>{let k=getBetKey(b.type,b.numero);if(seen[k])d.push(b);else seen[k]=true;});return d;}
+function getGlobalLimitForJeu(jeu,tiraj){let l={bor:5000,mar:200,l3:500,l4:30,l5:20};if(DB.limites&&DB.limites.global)Object.assign(l,DB.limites.global);if(tiraj){if(DB.limites[tiraj+'_GLOBAL'])Object.assign(l,DB.limites[tiraj+'_GLOBAL']);if(DB.limites[tiraj+'_ALL'])Object.assign(l,DB.limites[tiraj+'_ALL']);}if(jeu==='boul')return l.bor;if(jeu==='maryaj')return l.mar;if(jeu==='loto3')return l.l3;if(jeu==='loto4')return l.l4;if(jeu==='loto5')return l.l5;return 5000;}
+function getGlobalSoldForBet(type,numero,tiraj){let key=getBetKey(type,numero);if(!key)return 0;let today=getLockedHaitiDate();let myP=CUR?CUR.proprioId:null;let tot=0;Object.values(DB.tickets||{}).forEach(t=>{if(!t||isTicketAnile(t))return;if((t.dateHaiti||t.date||'').slice(0,10)!==today)return;if(myP&&t.proprioId&&String(t.proprioId)!==String(myP))return;let ts=t.tirages||[t.tirage]||[];if(!ts.some(x=>normalizeTirage(x)===normalizeTirage(tiraj)))return;(t.bets||[]).forEach(b=>{if(getBetKey(b.type,b.numero)===key)tot+=parseFloat(b.mise||0);});});return tot;}
+function getReteGlobal(type,numero,tiraj){let lim=getGlobalLimitForJeu(type,tiraj);let deja=getGlobalSoldForBet(type,numero,tiraj);return {lim:lim,deja:deja,rete:Math.max(0,lim-deja)};}
+function checkGlobalLimit(bets,tirages){let e=[];bets.forEach(b=>{tirages.forEach(t=>{let r=getReteGlobal(b.type,b.numero,t);let nouvo=r.deja+parseFloat(b.mise||0);if(nouvo>r.lim)e.push({bet:b,tiraj:t,lim:r.lim,deja:r.deja,nouvo:nouvo,reste:r.rete});});});return e;}
 function getTirajForVendeur(){try{let base=Object.fromEntries(TIRAJ_DEFAULT);let f={};TIRAJ_26.forEach(n=>{if(base[n])f[n]=base[n];});let pid=CUR?CUR.proprioId:null;let vk=CUR?CUR._key:null;if(pid&&DB.tiragesByProprio[pid]){let tmp={};Object.entries(DB.tiragesByProprio[pid]).forEach(kv=>{if(TIRAJ_26.includes(kv[0]))tmp[kv[0]]=kv[1].heure||kv[1]||f[kv[0]]||'12:00';});if(Object.keys(tmp).length)f=tmp;}if(vk&&DB.tiragesByVendeur&&DB.tiragesByVendeur[vk]&&Array.isArray(DB.tiragesByVendeur[vk])&&DB.tiragesByVendeur[vk].length){let ff={};DB.tiragesByVendeur[vk].forEach(it=>{let nm=typeof it==='string'?it:(it.nom||it.tirage||'');if(TIRAJ_26.includes(nm))ff[nm]=f[nm]||'12:00';});if(Object.keys(ff).length)f=ff;}let fin={};TIRAJ_26.forEach(n=>{if(f[n])fin[n]=f[n];else if(HEURES_MAP_FIX[normalizeTirage(n)])fin[n]=HEURES_MAP_FIX[normalizeTirage(n)];});return Object.keys(fin).length?fin:Object.fromEntries(TIRAJ_DEFAULT);}catch(e){return Object.fromEntries(TIRAJ_DEFAULT);}}
 function getHaitiNowVendeur(){try{return new Date(new Date().toLocaleString('en-US',{timeZone:'America/Port-au-Prince'}));}catch(e){return new Date();}}
 function parseHeureV(h){let p=(h||'00:00').split(':');return {h:+p[0]||0,m:+p[1]||0};}
@@ -121,75 +125,8 @@ function autoDeselectClosedTirages(){try{if(!selT.length)return false;let cl=sel
 setInterval(()=>{if(CUR){autoDeselectClosedTirages();try{renderT();}catch(e){}}},30000);
 function getMyPrix(){try{let g={p1:70,p2:8,p3:4,m1:1200,m2:500,m3:100,l3:500,l4:5000,l5:25000,kom:10,komActive:true,maryajGratis:500,maryajGratisEnabled:true};if(DB.prix&&DB.prix.global)Object.assign(g,DB.prix.global);let vid=CUR?CUR._key:null;let ser=CUR?CUR.serial:null;if(vid&&DB.vendeurs[vid]&&DB.vendeurs[vid].prix)Object.assign(g,DB.vendeurs[vid].prix);if(ser){for(let id in DB.vendeurs){if(String(DB.vendeurs[id].serial)===String(ser)&&DB.vendeurs[id].prix)Object.assign(g,DB.vendeurs[id].prix);}if(DB.prix['v_'+ser])Object.assign(g,DB.prix['v_'+ser]);if(DB.prix[ser])Object.assign(g,DB.prix[ser]);}if(vid&&DB.prix[vid])Object.assign(g,DB.prix[vid]);return g;}catch(e){return {p1:70,p2:8,p3:4,m1:1200,m2:500,m3:100,l3:500,l4:5000,l5:25000,kom:10,maryajGratis:500};}}
 function isMaryajGratisEnabled(){try{return getMyPrix().maryajGratisEnabled!==false;}catch(e){return true;}}
-function getMyLimites(tn){
-  try{
-    let b={bor:5000,mar:200,l3:500,l4:30,l5:20};
-    if(DB.limites && DB.limites.global) Object.assign(b, DB.limites.global);
-    if(DB.limites && DB.limites['GLOBAL_ALL']) Object.assign(b, DB.limites['GLOBAL_ALL']);
-    let vid=CUR?CUR._key:null;
-    if(tn && vid){
-      if(DB.limites[tn+'_'+vid]) Object.assign(b, DB.limites[tn+'_'+vid]);
-      if(DB.vendeurs[vid] && DB.vendeurs[vid].limites) Object.assign(b, DB.vendeurs[vid].limites);
-    }
-    return b;
-  }catch(e){ return {bor:5000,mar:200,l3:500,l4:30,l5:20}; }
-}
-function _jeuNorm(j){ if(j==='loto3') return 'l3'; if(j==='loto4') return 'l4'; if(j==='loto5') return 'l5'; return j; }
-function getLimiteForJeu(j,tn){
-  let l=getMyLimites(tn||selT[0]||''); j=_jeuNorm(j);
-  if(j==='boul') return l.bor;
-  if(j==='maryaj') return l.mar;
-  if(j==='l3') return l.l3;
-  if(j==='l4') return l.l4;
-  if(j==='l5') return l.l5;
-  return 5000;
-}
-function getGlobalLimitForJeu(jeu,tiraj){
-  let l={bor:5000,mar:200,l3:500,l4:30,l5:20};
-  if(DB.limites && DB.limites.global) Object.assign(l, DB.limites.global);
-  if(DB.limites && DB.limites['GLOBAL_ALL']) Object.assign(l, DB.limites['GLOBAL_ALL']);
-  if(DB.limites && DB.limites['GLOBAL']) Object.assign(l, DB.limites['GLOBAL']);
-  if(tiraj){
-    if(DB.limites[tiraj+'_GLOBAL']) Object.assign(l, DB.limites[tiraj+'_GLOBAL']);
-    if(DB.limites[tiraj+'_ALL']) Object.assign(l, DB.limites[tiraj+'_ALL']);
-  }
-  if(jeu==='boul') return l.bor;
-  if(jeu==='maryaj') return l.mar;
-  if(jeu==='loto3') return l.l3;
-  if(jeu==='loto4') return l.l4;
-  if(jeu==='loto5') return l.l5;
-  return 5000;
-}
-function getGlobalSoldForBet(type,numero,tiraj){
-  let key=getBetKey(type,numero);
-  if(!key) return 0;
-  let today=getLockedHaitiDate();
-  let myP=CUR?CUR.proprioId:null;
-  let tot=0;
-  Object.values(DB.tickets||{}).forEach(t=>{
-    if(!t || isTicketAnile(t)) return;
-    if((t.dateHaiti||t.date||'').slice(0,10)!==today) return;
-    if(myP && t.proprioId && String(t.proprioId)!==String(myP)) return;
-    let ts=t.tirages||[t.tirage]||[];
-    if(!ts.some(x=>normalizeTirage(x)===normalizeTirage(tiraj))) return;
-    (t.bets||[]).forEach(b=>{ if(getBetKey(b.type,b.numero)===key) tot+=parseFloat(b.mise||0); });
-  });
-  return tot;
-}
-function getReteGlobal(type,numero,tiraj){
-  let lim=getGlobalLimitForJeu(type,tiraj);
-  let deja=getGlobalSoldForBet(type,numero,tiraj);
-  return {lim:lim, deja:deja, rete:Math.max(0,lim-deja)};
-}
-function checkGlobalLimit(bets,tirages){
-  let e=[];
-  bets.forEach(b=>{ tirages.forEach(t=>{
-    let r=getReteGlobal(b.type,b.numero,t);
-    let nouvo=r.deja+parseFloat(b.mise||0);
-    if(nouvo>r.lim) e.push({bet:b,tiraj:t,lim:r.lim,deja:r.deja,nouvo:nouvo,reste:r.rete});
-  }); });
-  return e;
-}
+function getMyLimites(tn){try{let b={bor:5000,mar:200,l3:500,l4:30,l5:20};if(DB.limites&&DB.limites.global)Object.assign(b,DB.limites.global);let vid=CUR?CUR._key:null;if(tn&&vid){if(DB.limites[tn+'_'+vid])Object.assign(b,DB.limites[tn+'_'+vid]);if(DB.vendeurs[vid]&&DB.vendeurs[vid].limites)Object.assign(b,DB.vendeurs[vid].limites);}return b;}catch(e){return {bor:5000,mar:200,l3:500,l4:30,l5:20};}}
+function getLimiteForJeu(j,tn){let l=getMyLimites(tn||selT[0]||'');if(j==='boul')return l.bor;if(j==='maryaj')return l.mar;if(j==='loto3')return l.l3;if(j==='loto4')return l.l4;if(j==='loto5')return l.l5;return 5000;}
 function getChifRequis(j){if(j==='boul')return 2;if(j==='loto3')return 3;if(j==='loto4')return 4;if(j==='loto5')return 5;return 4;}
 function isBoulBloke(jeu,boul){try{let vid=CUR?CUR._key:null;if(!boul)return false;let c=String(boul).replace(/\D/g,'');if(DB.blokeBoulGlobal&&DB.blokeBoulGlobal[c])return true;if(vid&&DB.blokeBoulVendeur&&DB.blokeBoulVendeur[vid]&&DB.blokeBoulVendeur[vid][c])return true;for(let k in DB.blokeBoul){let b=DB.blokeBoul[k];if(!b)continue;if(String(b.boul).replace(/\D/g,'')===c){if(b.vendeur==='ALL'||b.vendeur===vid)return true;}}return false;}catch(e){return false;}}
 function getLogoUrl(){try{let pid=CUR?CUR.proprioId:null;if(pid&&DB.logosProprio[pid]&&DB.logosProprio[pid].length>100)return DB.logosProprio[pid];if(DB.logosProprio['global']&&DB.logosProprio['global'].length>100)return DB.logosProprio['global'];return localStorage.getItem('verite_logo_proprio')||'';}catch(e){return '';}}
@@ -254,6 +191,7 @@ function onJeuChange(sel){let req=getChifRequis(sel.value);let b=sel.parentEleme
 function updFast(){let sum=0;document.querySelectorAll('.betRow').forEach(r=>{if(r.classList.contains('gratis'))return;let b=r.querySelector('.boul');let m=r.querySelector('.mise');if(!b||!m)return;let bv=b.value.trim();let mv=parseInt(m.value)||0;if(bv&&mv>0)sum+=mv;});let mult=selT.length||0;let tot=sum*mult;document.getElementById('dt').innerText='Total $'+sum+' x '+mult+' = $'+tot;document.getElementById('gt').innerText='$'+tot;let btn=document.querySelector('button[onclick="vann()"]');if(btn){if(mult===0){btn.innerHTML='CHWAZI TIRAJ DABO';btn.style.opacity='0.6';}else{btn.innerHTML='VANN + LOGO ('+mult+' tiraj) - $'+tot;btn.style.opacity='1';}}}
 function handleBoulInput(inp){let row=inp.closest('.betRow');let req=getChifRequis(row.querySelector('.jeu').value);inp.value=inp.value.replace(/\D/g,'').slice(0,req);let jeu=row.querySelector('.jeu').value;if(isBoulBloke(jeu,inp.value)){alert('BLOKE');inp.value='';return;}if(inp.value.length>=req){for(let tt of (selT||[])){let rr=getReteGlobal(jeu,inp.value,tt);if(rr.rete<=0){alert('⛔ LIMIT GLOBAL FINI!\n\n'+getBetLabelForKey(jeu,inp.value)+' — '+tt+'\nDeja vann: $'+rr.deja+' / Max Global: $'+rr.lim+'\n\nBoul sa BLOKE pou tout vandè nan '+tt);inp.value='';return;}}}updFast();renderGratisPreview();if(inp.value.length>=req){if(checkDuplicateOnInput(inp))return;setTimeout(()=>{let m=row.querySelector('.mise');if(m){m.focus();m.select();}},80);}}
 function handleBoulKey(e,inp){let row=inp.closest('.betRow');if(e.key==='ArrowRight'||e.key==='Enter'||e.key==='Tab'||e.key==='ArrowDown'){e.preventDefault();if(checkDuplicateOnInput(inp))return;let m=row.querySelector('.mise');m.focus();m.select();return;}if(e.key==='ArrowLeft'){e.preventDefault();let j=row.querySelector('.jeu');j.focus();return;}}
+function checkLimit(el){try{let row=el.closest('.betRow');if(!row)return false;let jeu=row.querySelector('.jeu').value;let mise=parseInt(row.querySelector('.mise').value)||0;let lim=getLimiteForJeu(jeu,selT[0]);let me=row.querySelector('.mise');if(mise===0){me.classList.remove('over');row.classList.remove('over-limit');return false;}if(mise>lim){me.classList.add('over');row.classList.add('over-limit');return true;}else{me.classList.remove('over');row.classList.remove('over-limit');return false;}}catch(e){return false;}}
 function handleMizInput(inp){inp.value=inp.value.replace(/\D/g,'');checkLimit(inp);updFast();renderGratisPreview();}
 function handleMizKey(e,inp){let row=inp.closest('.betRow');let jeu=row.querySelector('.jeu').value;if(e.key==='ArrowLeft'){e.preventDefault();let b=row.querySelector('.boul');b.focus();b.select();return;}if(e.key==='ArrowRight'||e.key==='Enter'||e.key==='ArrowDown'||e.key==='Tab'){e.preventDefault();let mv=parseInt(inp.value)||0;let lim=getLimiteForJeu(jeu,selT[0]);if(mv>lim){alert('Limit $'+lim);return;}let b=row.querySelector('.boul').value.trim();if(!b||!mv)return;if(checkDuplicateOnInput(row.querySelector('.boul')))return;setTimeout(()=>{let nr=addR(jeu);let nb=nr.querySelector('.boul');nb.focus();nb.select();forceTabsVisible();},50);return;}if(e.key==='ArrowUp'){e.preventDefault();let rows=Array.from(document.querySelectorAll('.betRow')).filter(r=>!r.classList.contains('gratis'));let idx=rows.indexOf(row);if(idx>0){let pv=rows[idx-1].querySelector('.mise');if(pv){pv.focus();pv.select();}}else{let b=row.querySelector('.boul');b.focus();b.select();}}}
 function handleMizBlur(inp){checkLimit(inp);updFast();renderGratisPreview();}
@@ -375,7 +313,7 @@ try{printBT(d);}catch(e){_PRINTING=false;}
 clearBetsAfterPrint();
 _VANNING=false;_PRINTING=false;
 }
-function checheCopy(){let id=document.getElementById('cid').value.trim();let info=document.getElementById('copyInfo');let box=document.getElementById('copyTirajBox');let res=document.getElementById('copyResult');if(res)res.innerHTML='';if(!id){alert('Mete ID Ticket la');return;}selCopy=[];info.innerHTML='Ap chèche...';if(box)box.style.display='none';db.ref('tickets/'+id).once('value').then(s=>{let t=s.val();if(!t){info.innerHTML='<b style="color:red">Ticket pa jwenn</b>';return;}if(!isTicketVersionOK(t)){info.innerHTML='<b style="color:red">⛔ Fich sa soti sou ANSYEN vèsyon - Pa ka monte sou vèsyon sa a</b>';return;}if(isTicketAnile(t)){info.innerHTML='<b style="color:red">Ticket sa anile - pa ka kopye</b>';return;}COPY_TK=t;loadBetsForCopy(t.bets||[],[]);let tabBtn=document.querySelectorAll('.tab')[0];goTab('pV',tabBtn);document.getElementById('cid').value='';info.innerHTML='<div style="background:#e8f5e9;border:2px solid #2e7d32;padding:8px;border-radius:8px;text-align:center"><b>✅ Fich jwenn!</b><br>Chwazi tiraj ou vle a, apre peze <b>VANN + LOGO</b></div>';});}
+function checheCopy(){let id=document.getElementById('cid').value.trim();let info=document.getElementById('copyInfo');let box=document.getElementById('copyTirajBox');let res=document.getElementById('copyResult');if(res)res.innerHTML='';if(!id){alert('Mete ID Ticket la');return;}selCopy=[];info.innerHTML='Ap chèche...';if(box)box.style.display='none';db.ref('tickets/'+id).once('value').then(s=>{let t=s.val();if(!t){info.innerHTML='<b style="color:red">Ticket pa jwenn</b>';return;}if(!isTicketVersionOK(t)){info.innerHTML='<b style="color:red">⛔ Fich sa soti sou ANSYEN vèsyon - Pa ka monte sou vèsyon sa a</b>';return;}if(isTicketAnile(t)){info.innerHTML='<b style="color:red">Ticket sa anile - pa ka kopye</b>';return;}COPY_TK=t;loadBetsForCopy(t.bets||[],[]);let tabBtn=document.querySelectorAll('.tab')[0];goTab('pV',tabBtn);document.getElementById('cid').value='';info.innerHTML='<div style="background:#e8f5e9;border:2px solid #2e7d32;padding:8px;border-radius:8px;text-align:center"><b>✅ Fich jwenn!</b><br>Chwazi tiraj ou vle a, apre peze <b>🖨ENPRIME🖨 </b></div>';});}
 function renderCopyTiraj(){let el=document.getElementById('copyTirajList');if(!el)return;let all=getTirajForVendeur();let html='';Object.keys(all).forEach(nm=>{let open=isOpen(nm);let chk=selCopy.includes(nm)?'checked':'';let bg=open?'background:#dcfce7':'background:#fee2e2;opacity:0.6';let o=getHeureProprioFull(nm);let lo=o.source&&o.source.includes('PROPRIO')?o.de+'-'+o.a:all[nm];html+='<label style="display:flex;align-items:center;gap:6px;padding:8px;border-radius:8px;font-weight:800;font-size:12px;margin-top:4px;'+bg+'"><input type="checkbox" value="'+nm+'" '+chk+' '+(open?'':'disabled')+' onchange="chgCopyTiraj(this)"><span>'+nm+(open?'':' - FEMEN')+'</span><small>'+lo+'</small></label>';});el.innerHTML=html;}
 function chgCopyTiraj(el){if(!isOpen(el.value)&&el.checked){alert('⛔ TIRAJ SA FÈMEN: '+el.value);el.checked=false;return;}if(el.checked){if(!selCopy.includes(el.value))selCopy.push(el.value);}else{selCopy=selCopy.filter(x=>x!=el.value);}}
 async function doCopy(){
