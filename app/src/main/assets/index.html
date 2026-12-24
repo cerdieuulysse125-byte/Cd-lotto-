@@ -25,8 +25,75 @@ function getTirajForVendeur(){try{let pid=CUR?CUR.proprioId:null;let vkey=CUR?CU
 function getHeureProprio(n){let my=getTirajForVendeur();return my[n]||DB.heures[n]||'';}function isOpen(n){let s=getHeureProprio(n);if(!s)return true;let p=s.split(':'),fh=parseInt(p[0]),fm=parseInt(p[1]||0),h=getHaitiTime();return h.getHours()*60+h.getMinutes()<fh*60+fm;}
 function getMyPrix(){try{let pid=CUR?CUR.proprioId:null;let vid=CUR?CUR._key:null;let global=DB.prix?.global||{p1:50,p2:20,p3:10,m1:1000,m2:1000,m3:1000,l3:500,l4:5000,l5:25000,kom:10,komActive:true,maryajGratis:500,maryajGratisEnabled:true};if(pid&&DB.prix&&DB.prix[pid]) return Object.assign({},global,DB.prix[pid]);if(pid&&DB.businesses[pid]&&DB.businesses[pid].prix) return Object.assign({},global,DB.businesses[pid].prix);if(pid&&DB.headers[pid]&&DB.headers[pid].prix) return Object.assign({},global,DB.headers[pid].prix);if(pid&&DB.configProprio[pid]){let cp=DB.configProprio[pid];if(cp.prix) return Object.assign({},global,cp.prix);if(cp.kom!==undefined) return Object.assign({},global,{kom:cp.kom,komActive:cp.komActive!==false});}if(vid&&DB.vendeurs[vid]&&DB.vendeurs[vid].prix) return Object.assign({},global,DB.vendeurs[vid].prix);if(vid&&DB.vendeurs[vid]&&DB.vendeurs[vid].kom!==undefined) return Object.assign({},global,{kom:DB.vendeurs[vid].kom,komActive:DB.vendeurs[vid].komActive!==false});if(DB.config&&DB.config.prix) return Object.assign({},global,DB.config.prix);return global;}catch(e){return {p1:50,p2:20,p3:10,m1:1000,m2:1000,m3:1000,l3:500,l4:5000,l5:25000,kom:10,komActive:true};}}
 function isMaryajGratisEnabled(){try{let p=getMyPrix();if(p.maryajGratisEnabled===false) return false;return true;}catch(e){return true;}}
-function getMyLimites(){try{let pid=CUR?CUR.proprioId:null;let base=DB.limites?.global||{bor:5000,mar:200,l3:500,l4:30,l5:20};if(pid&&DB.limites[pid]) return Object.assign({},base,DB.limites[pid]);if(pid&&DB.businesses[pid]&&DB.businesses[pid].limites) return Object.assign({},base,DB.businesses[pid].limites);return base;}catch(e){return {bor:5000,mar:200,l3:500,l4:30,l5:20};}}
-function getLimiteForJeu(j){let l=getMyLimites();if(j==='boul')return l.bor;if(j==='maryaj')return l.mar;if(j==='loto3')return l.l3;if(j==='loto4')return l.l4;if(j==='loto5')return l.l5;return 5000;}
+function getMyLimites(tn){
+  try{
+    let b={bor:5000,mar:200,l3:500,l4:30,l5:20};
+    if(DB.limites && DB.limites.global) Object.assign(b, DB.limites.global);
+    if(DB.limites && DB.limites['GLOBAL_ALL']) Object.assign(b, DB.limites['GLOBAL_ALL']);
+    let vid=CUR?CUR._key:null;
+    if(tn && vid){
+      if(DB.limites[tn+'_'+vid]) Object.assign(b, DB.limites[tn+'_'+vid]);
+      if(DB.vendeurs[vid] && DB.vendeurs[vid].limites) Object.assign(b, DB.vendeurs[vid].limites);
+    }
+    return b;
+  }catch(e){ return {bor:5000,mar:200,l3:500,l4:30,l5:20}; }
+}
+function _jeuNorm(j){ if(j==='loto3') return 'l3'; if(j==='loto4') return 'l4'; if(j==='loto5') return 'l5'; return j; }
+function getLimiteForJeu(j,tn){
+  let l=getMyLimites(tn||selT[0]||''); j=_jeuNorm(j);
+  if(j==='boul') return l.bor;
+  if(j==='maryaj') return l.mar;
+  if(j==='l3') return l.l3;
+  if(j==='l4') return l.l4;
+  if(j==='l5') return l.l5;
+  return 5000;
+}
+function getGlobalLimitForJeu(jeu,tiraj){
+  let l={bor:5000,mar:200,l3:500,l4:30,l5:20};
+  if(DB.limites && DB.limites.global) Object.assign(l, DB.limites.global);
+  if(DB.limites && DB.limites['GLOBAL_ALL']) Object.assign(l, DB.limites['GLOBAL_ALL']);
+  if(DB.limites && DB.limites['GLOBAL']) Object.assign(l, DB.limites['GLOBAL']);
+  if(tiraj){
+    if(DB.limites[tiraj+'_GLOBAL']) Object.assign(l, DB.limites[tiraj+'_GLOBAL']);
+    if(DB.limites[tiraj+'_ALL']) Object.assign(l, DB.limites[tiraj+'_ALL']);
+  }
+  if(jeu==='boul') return l.bor;
+  if(jeu==='maryaj') return l.mar;
+  if(jeu==='loto3') return l.l3;
+  if(jeu==='loto4') return l.l4;
+  if(jeu==='loto5') return l.l5;
+  return 5000;
+}
+function getGlobalSoldForBet(type,numero,tiraj){
+  let key=getBetKey(type,numero);
+  if(!key) return 0;
+  let today=getLockedHaitiDate();
+  let myP=CUR?CUR.proprioId:null;
+  let tot=0;
+  Object.values(DB.tickets||{}).forEach(t=>{
+    if(!t || isTicketAnile(t)) return;
+    if((t.dateHaiti||t.date||'').slice(0,10)!==today) return;
+    if(myP && t.proprioId && String(t.proprioId)!==String(myP)) return;
+    let ts=t.tirages||[t.tirage]||[];
+    if(!ts.some(x=>normalizeTirage(x)===normalizeTirage(tiraj))) return;
+    (t.bets||[]).forEach(b=>{ if(getBetKey(b.type,b.numero)===key) tot+=parseFloat(b.mise||0); });
+  });
+  return tot;
+}
+function getReteGlobal(type,numero,tiraj){
+  let lim=getGlobalLimitForJeu(type,tiraj);
+  let deja=getGlobalSoldForBet(type,numero,tiraj);
+  return {lim:lim, deja:deja, rete:Math.max(0,lim-deja)};
+}
+function checkGlobalLimit(bets,tirages){
+  let e=[];
+  bets.forEach(b=>{ tirages.forEach(t=>{
+    let r=getReteGlobal(b.type,b.numero,t);
+    let nouvo=r.deja+parseFloat(b.mise||0);
+    if(nouvo>r.lim) e.push({bet:b,tiraj:t,lim:r.lim,deja:r.deja,nouvo:nouvo,reste:r.rete});
+  }); });
+  return e;
+}
 function getChifRequis(j){if(j==='boul')return 2;if(j==='loto3')return 3;if(j==='loto4')return 4;if(j==='loto5')return 5;return 4;}
 function getLogoUrl(){try{if(MY_LOGO&&MY_LOGO.length>100) return MY_LOGO;let pid=CUR?CUR.proprioId:null;if(pid&&DB.logosProprio[pid]&&DB.logosProprio[pid].length>100) return DB.logosProprio[pid];if(DB.businesses[pid]?.logoUrl?.length>100) return DB.businesses[pid].logoUrl;return localStorage.getItem('verite_logo')||'';}catch(e){return MY_LOGO||'';}}
 function getBusinessName(){let pid=CUR?CUR.proprioId:null;let vid=CUR?CUR._key:null;if(vid&&DB.vendeurs[vid]&&DB.vendeurs[vid].businessName) return DB.vendeurs[vid].businessName.trim();if(pid&&DB.businesses&&DB.businesses[pid]&&DB.businesses[pid].businessName) return DB.businesses[pid].businessName.trim();if(pid&&DB.headers&&DB.headers[pid]&&DB.headers[pid].businessName) return DB.headers[pid].businessName.trim();if(pid&&DB.headers&&DB.headers[pid]&&DB.headers[pid].nom) return DB.headers[pid].nom.trim();if(DB.config?.businessName) return DB.config.businessName.trim();return "C&D VERITE LOTTO";}
@@ -51,7 +118,6 @@ function updFast(){let sum=0;document.querySelectorAll('.betRow:not(.gratis)').f
 function checkDuplicateBoul(curInp){let curRow=curInp.closest('.betRow');if(!curRow) return false;let curJeu=curRow.querySelector('.jeu').value;let curNum=curInp.value.trim();if(curNum.length<2) return false;let rows=Array.from(document.querySelectorAll('.betRow:not(.gratis)'));for(let r of rows){if(r===curRow) continue;let j=r.querySelector('.jeu').value;let b=r.querySelector('.boul').value.trim();if(j===curJeu&&b===curNum){let miseCur=parseInt(curRow.querySelector('.mise').value)||0;let miseOther=parseInt(r.querySelector('.mise').value)||0;let total=miseCur+miseOther;if(miseCur===0) total=miseOther;let lim=getLimiteForJeu(curJeu);if(total>lim){alert('Limit $'+lim+' depase! Total ta $'+total);curRow.querySelector('.mise').classList.add('over');curRow.classList.add('over-limit');return true;}total=miseOther;r.querySelector('.mise').value=total;if(miseCur>0||curNum.length>=getChifRequis(curJeu)) curRow.remove();updFast();renderGratisPreview();return true;}}return false;}
 function handleBoulInput(inp){let req=getChifRequis(inp.closest('.betRow').querySelector('.jeu').value);inp.value=inp.value.replace(/\D/g,'').slice(0,req);if(checkDuplicateBoul(inp)) return;updFast();if(inp.value.length>=req){setTimeout(()=>{let mise=inp.closest('.betRow').querySelector('.mise');if(mise){mise.focus();mise.select();}forceTabsVisible();},30);}}
 function handleBoulKey(e,inp){if(e.key==='ArrowRight'||e.key==='Enter'||e.key==='Tab'||e.key==='ArrowDown'){e.preventDefault();let mise=inp.closest('.betRow').querySelector('.mise');mise.focus();mise.select();}if(e.key==='ArrowUp'){e.preventDefault();let rows=Array.from(document.querySelectorAll('.betRow:not(.gratis)'));let idx=rows.indexOf(inp.closest('.betRow'));if(idx>0){let prev=rows[idx-1].querySelector('.mise');prev.focus();prev.select();}}}
-function checkLimit(el){try{let row=el.closest('.betRow');if(!row) return false;let jeu=row.querySelector('.jeu').value;let mise=parseInt(row.querySelector('.mise').value)||0;let lim=getLimiteForJeu(jeu);let miseEl=row.querySelector('.mise');if(mise===0){miseEl.classList.remove('over');row.classList.remove('over-limit');return false;}if(mise>lim){miseEl.classList.add('over');row.classList.add('over-limit');return true;}else{miseEl.classList.remove('over');row.classList.remove('over-limit');return false;}}catch(e){return false;}}
 function handleMizInput(inp){inp.value=inp.value.replace(/\D/g,'');let isOver=checkLimit(inp);updFast();renderGratisPreview();if(isOver){if(navigator.vibrate) navigator.vibrate(200);}}
 function handleMizKey(e,inp){if(e.key==='ArrowLeft'){e.preventDefault();let boul=inp.closest('.betRow').querySelector('.boul');boul.focus();boul.select();return;}if(e.key==='ArrowUp'){e.preventDefault();let rows=Array.from(document.querySelectorAll('.betRow:not(.gratis)'));let row=inp.closest('.betRow');let idx=rows.indexOf(row);if(idx>0){let prev=rows[idx-1].querySelector('.boul');prev.focus();prev.select();}else{let boul=row.querySelector('.boul');boul.focus();boul.select();}return;}if(e.key==='Enter'||e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='Tab'){e.preventDefault();let row=inp.closest('.betRow');let all=Array.from(document.querySelectorAll('.betRow:not(.gratis)'));let mise=parseInt(row.querySelector('.mise').value)||0;let jeu=row.querySelector('.jeu').value;let lim=getLimiteForJeu(jeu);if(mise>lim){alert('Limit depase! Max $'+lim);row.querySelector('.mise').classList.add('over');row.classList.add('over-limit');if(navigator.vibrate) navigator.vibrate([200,100,200]);return;}let boul=row.querySelector('.boul').value.trim();let miseStr=row.querySelector('.mise').value.trim();if(boul&&miseStr){let isLast=row===all[all.length-1];if(isLast){setTimeout(()=>{let nr=addR(jeu);let nb=nr.querySelector('.boul');nb.focus();nb.select();forceTabsVisible();},30);}else{let idx=all.indexOf(row);if(idx+1<all.length){let nb=all[idx+1].querySelector('.boul');nb.focus();nb.select();}}}}}
 function handleMizBlur(inp){checkLimit(inp);let row=inp.closest('.betRow');let all=Array.from(document.querySelectorAll('.betRow:not(.gratis)'));let isLast=row===all[all.length-1];if(!isLast) return;let boul=row.querySelector('.boul').value.trim();let miseStr=row.querySelector('.mise').value.trim();if(boul&&miseStr&&!checkLimit(inp)){setTimeout(()=>{let all2=Array.from(document.querySelectorAll('.betRow:not(.gratis)'));if(row!==all2[all2.length-1]) return;let nr=addR(row.querySelector('.jeu').value);let nb=nr.querySelector('.boul');nb.focus();nb.select();forceTabsVisible();},150);}}
