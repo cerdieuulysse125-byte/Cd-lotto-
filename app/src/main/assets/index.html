@@ -354,7 +354,12 @@ if(dups.length){_VANNING=false;_PRINTING=false;alert('❌ REPETISYON NAN FICH LA
 if(!(await isInternetOK())){_VANNING=false;_PRINTING=false;alert('⛔ PA GEN ENTÈNÈT\n\nFich la PA kreye, PA enprime.\nParye ou yo RETE la.\nTcheke entènèt ou, apre peze VANN ankò.');return;}
 try{await db.ref('tickets').once('value').then(s=>{DB.tickets=s.val()||DB.tickets;});}catch(e){}
 let ge=checkGlobalLimit(raw,selT.slice());
-if(ge.length){_VANNING=false;_PRINTING=false;alert('⛔ LIMIT GLOBAL DEPASE!\n\n'+ge.map(e=>'• '+getBetLabelForKey(e.bet.type,e.bet.numero)+' — '+e.tiraj+'\n   Rete sèlman: $'+e.reste+'\n   Ou te vle mete: $'+e.bet.mise).join('\n')+'\n\nMete $'+ge[0].reste+' oubyen mwens, oubyen chanje boul.');return;}
+if(ge.length){
+  _VANNING=false;_PRINTING=false;
+  let premye = ge[0];
+  montreAletLimit(premye.bet.numero, premye.reste, premye.lim, premye.tiraj);
+  return;
+}
 let bets=raw;
 for(let b of bets){let lim=getLimiteForJeu(b.type);if(b.mise>lim){_VANNING=false;_PRINTING=false;alert('Limit depase pou '+b.type.toUpperCase()+' '+b.numero+': $'+b.mise+' > Max $'+lim);return;}}
 let base=bets.reduce((a,b)=>a+b.mise,0);
@@ -370,6 +375,26 @@ let d=build(tk);LAST_TXT=d.text;LAST_HTML=d.html;LAST_TK=d.tk;showPreview(d);
 try{printBT(d);}catch(e){_PRINTING=false;}
 clearBetsAfterPrint();
 _VANNING=false;_PRINTING=false;
+}
+
+// METE FONKSYON SA A DEYÒ vann(), YON KOTE NAN KÒD LA
+function montreAletLimit(boul, rete, limit, tiraj) {
+  let modal = document.getElementById('alet-limit-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'alet-limit-modal';
+    modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
+    modal.innerHTML = `
+      <div style="background:white;width:90%;max-width:380px;border-radius:15px;overflow:hidden;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.3);">
+        <div style="background:#e53935;color:white;padding:15px;font-weight:bold;font-size:18px;">⚠️ ATANSYON! BOUL DEPASE LIMIT</div>
+        <div id="alet-limit-texte" style="padding:20px;font-size:17px;color:#000;line-height:1.5;"></div>
+        <button onclick="document.getElementById('alet-limit-modal').style.display='none'" style="background:#2e7d32;color:white;border:none;padding:12px 25px;border-radius:8px;font-size:16px;font-weight:bold;margin-bottom:20px;cursor:pointer;">OK, Mwen Konprann</button>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+  document.getElementById('alet-limit-texte').innerHTML = 
+    `Boul <b style="color:#e53935;">${boul}</b> - Ou gen <b style="color:#e53935;">${rete} Goud</b> ki rete sou limit <b style="color:#e53935;">${limit}</b> pou <b>${tiraj}</b>`;
+  modal.style.display = 'flex';
 }
 function checheCopy(){let id=document.getElementById('cid').value.trim();let info=document.getElementById('copyInfo');let box=document.getElementById('copyTirajBox');let res=document.getElementById('copyResult');if(res)res.innerHTML='';if(!id){alert('Mete ID Ticket la');return;}selCopy=[];info.innerHTML='Ap chèche...';if(box)box.style.display='none';db.ref('tickets/'+id).once('value').then(s=>{let t=s.val();if(!t){info.innerHTML='<b style="color:red">Ticket pa jwenn</b>';return;}if(!isTicketVersionOK(t)){info.innerHTML='<b style="color:red">⛔ Fich sa soti sou ANSYEN vèsyon - Pa ka monte sou vèsyon sa a</b>';return;}if(isTicketAnile(t)){info.innerHTML='<b style="color:red">Ticket sa anile - pa ka kopye</b>';return;}COPY_TK=t;loadBetsForCopy(t.bets||[],[]);let tabBtn=document.querySelectorAll('.tab')[0];goTab('pV',tabBtn);document.getElementById('cid').value='';info.innerHTML='<div style="background:#e8f5e9;border:2px solid #2e7d32;padding:8px;border-radius:8px;text-align:center"><b>✅ Fich jwenn!</b><br>Chwazi tiraj ou vle a, apre peze <b>🖨️ ENPRIME</b></div>';});}
 function renderCopyTiraj(){let el=document.getElementById('copyTirajList');if(!el)return;let all=getTirajForVendeur();let html='';Object.keys(all).forEach(nm=>{let open=isOpen(nm);let chk=selCopy.includes(nm)?'checked':'';let bg=open?'background:#dcfce7':'background:#fee2e2;opacity:0.6';let o=getHeureProprioFull(nm);let lo=o.source&&o.source.includes('PROPRIO')?o.de+'-'+o.a:all[nm];html+='<label style="display:flex;align-items:center;gap:6px;padding:8px;border-radius:8px;font-weight:800;font-size:12px;margin-top:4px;'+bg+'"><input type="checkbox" value="'+nm+'" '+chk+' '+(open?'':'disabled')+' onchange="chgCopyTiraj(this)"><span>'+nm+(open?'':' - FEMEN')+'</span><small>'+lo+'</small></label>';});el.innerHTML=html;}
