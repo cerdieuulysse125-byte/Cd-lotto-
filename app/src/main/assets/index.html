@@ -248,7 +248,19 @@ function selAll(){selT=[];let all=getTirajForVendeur();Object.keys(all).forEach(
 function addR(pv){let c=document.getElementById('bets');let d=document.createElement('div');d.className='betRow';let keep='boul';if(pv)keep=pv;else{let rows=document.querySelectorAll('.betRow');let last=null;rows.forEach(r=>{if(!r.classList.contains('gratis'))last=r;});if(last){let lj=last.querySelector('.jeu');if(lj)keep=lj.value;}}d.innerHTML='<select class="jeu inp" style="width:75px;font-size:11px" onchange="onJeuChange(this);renderGratisPreview();checkLimit(this)"><option value="boul" '+(keep==='boul'?'selected':'')+'>BOUL 2</option><option value="loto3" '+(keep==='loto3'?'selected':'')+'>L3 3</option><option value="loto4" '+(keep==='loto4'?'selected':'')+'>L4 4</option><option value="loto5" '+(keep==='loto5'?'selected':'')+'>L5 5</option><option value="maryaj" '+(keep==='maryaj'?'selected':'')+'>MAR 4</option></select><input class="boul inpN" type="tel" inputmode="numeric" placeholder="--" autocomplete="off" oninput="handleBoulInput(this)" onkeydown="handleBoulKey(event,this)" onblur="checkDuplicateOnInput(this)" onclick="this.select()" onfocus="this.select()" style="width:80px"><input class="mise inpN" type="tel" inputmode="numeric" placeholder="$" autocomplete="off" oninput="handleMizInput(this)" onkeydown="handleMizKey(event,this)" onblur="handleMizBlur(this)" onclick="this.select()" onfocus="this.select()" style="background:#e8f5e9;width:70px"><button class="btnR" onclick="this.parentElement.remove();updFast();renderGratisPreview()">X</button>';c.appendChild(d);onJeuChange(d.querySelector('.jeu'));updFast();return d;}
 function onJeuChange(sel){let req=getChifRequis(sel.value);let b=sel.parentElement.querySelector('.boul');b.maxLength=req;b.placeholder=''.padStart(req,'-');b.value='';checkLimit(sel);}
 function updFast(){let sum=0;document.querySelectorAll('.betRow').forEach(r=>{if(r.classList.contains('gratis'))return;let b=r.querySelector('.boul');let m=r.querySelector('.mise');if(!b||!m)return;let bv=b.value.trim();let mv=parseInt(m.value)||0;if(bv&&mv>0)sum+=mv;});let mult=selT.length||0;let tot=sum*mult;document.getElementById('dt').innerText='Total $'+sum+' x '+mult+' = $'+tot;document.getElementById('gt').innerText='$'+tot;let btn=document.querySelector('button[onclick="vann()"]');if(btn){if(mult===0){btn.innerHTML='CHWAZI TIRAJ DABO';btn.style.opacity='0.6';}else{btn.innerHTML='🖨️ ENPRIME ('+mult+' tiraj) - $'+tot;btn.style.opacity='1';}}}
-function handleBoulInput(inp){let row=inp.closest('.betRow');let req=getChifRequis(row.querySelector('.jeu').value);inp.value=inp.value.replace(/\D/g,'').slice(0,req);let jeu=row.querySelector('.jeu').value;if(isBoulBloke(jeu,inp.value)){alert('BLOKE');inp.value='';return;}if(inp.value.length>=req){for(let tt of (selT||[])){let rr=getReteGlobal(jeu,inp.value,tt);if(rr.rete<=0){montreAletLimit(inp.value,0,rr.lim,tt);inp.value='';return;}if(rr.deja>0 && rr.rete>0 && rr.rete < rr.lim){montreAletLimit(inp.value,rr.rete,rr.lim,tt);break;}}}updFast();renderGratisPreview();refreshAllLimits();if(inp.value.length>=req){if(checkDuplicateOnInput(inp))return;setTimeout(()=>{let m=row.querySelector('.mise');if(m){m.focus();m.select();}},80);}}
+function handleBoulInput(inp){
+  let row=inp.closest('.betRow');
+  let req=getChifRequis(row.querySelector('.jeu').value);
+  inp.value=inp.value.replace(/\D/g,'').slice(0,req);
+  let jeu=row.querySelector('.jeu').value;
+  if(isBoulBloke(jeu,inp.value)){alert('BLOKE');inp.value='';return;}
+  // PA GEN ALÈT ISIT LA ANKÒ - se sèlman lè vandè a tape MIZ
+  updFast();renderGratisPreview();refreshAllLimits();
+  if(inp.value.length>=req){
+    if(checkDuplicateOnInput(inp))return;
+    setTimeout(()=>{let m=row.querySelector('.mise');if(m){m.focus();m.select();}},80);
+  }
+}
 function handleBoulKey(e,inp){let row=inp.closest('.betRow');if(e.key==='ArrowRight'||e.key==='Enter'||e.key==='Tab'||e.key==='ArrowDown'){e.preventDefault();if(checkDuplicateOnInput(inp))return;let m=row.querySelector('.mise');m.focus();m.select();return;}if(e.key==='ArrowLeft'){e.preventDefault();let j=row.querySelector('.jeu');j.focus();return;}}
 function checkLimit(el){
   try{
@@ -272,7 +284,26 @@ function refreshAllLimits(){
     let inp=r.querySelector('.mise'); if(inp) checkLimit(inp);
   });
 }
-function handleMizInput(inp){inp.value=inp.value.replace(/\D/g,'');let over=checkLimit(inp);if(over){let row=inp.closest('.betRow');let jeu=row.querySelector('.jeu').value;let num=(row.querySelector('.boul').value||'').trim();let mise=parseInt(inp.value)||0;for(let tt of (selT||[])){let rr=getReteGlobal(jeu,num,tt);if(mise>rr.rete){montreAletLimit(num,rr.rete,rr.lim,tt);break;}}}updFast();renderGratisPreview();}
+function handleMizInput(inp){
+  inp.value=inp.value.replace(/\D/g,'');
+  let over=checkLimit(inp);
+  if(over){
+    let row=inp.closest('.betRow');
+    let jeu=row.querySelector('.jeu').value;
+    let num=(row.querySelector('.boul').value||'').trim();
+    let mise=parseInt(inp.value)||0;
+    if(num && mise>0){
+      for(let tt of (selT||[])){
+        let rr=getReteGlobal(jeu,num,tt);
+        if(mise > rr.rete){
+          montreAletLimit(num,rr.rete,rr.lim,tt);
+          break;
+        }
+      }
+    }
+  }
+  updFast();renderGratisPreview();
+}
 function handleMizKey(e,inp){let row=inp.closest('.betRow');let jeu=row.querySelector('.jeu').value;if(e.key==='ArrowLeft'){e.preventDefault();let b=row.querySelector('.boul');b.focus();b.select();return;}if(e.key==='ArrowRight'||e.key==='Enter'||e.key==='ArrowDown'||e.key==='Tab'){e.preventDefault();let mv=parseInt(inp.value)||0;let lim=getLimiteForJeu(jeu,selT[0]);if(mv>lim){alert('Limit $'+lim);return;}let b=row.querySelector('.boul').value.trim();if(!b||!mv)return;if(checkDuplicateOnInput(row.querySelector('.boul')))return;setTimeout(()=>{let nr=addR(jeu);let nb=nr.querySelector('.boul');nb.focus();nb.select();forceTabsVisible();},50);return;}if(e.key==='ArrowUp'){e.preventDefault();let rows=Array.from(document.querySelectorAll('.betRow')).filter(r=>!r.classList.contains('gratis'));let idx=rows.indexOf(row);if(idx>0){let pv=rows[idx-1].querySelector('.mise');if(pv){pv.focus();pv.select();}}else{let b=row.querySelector('.boul');b.focus();b.select();}}}
 function handleMizBlur(inp){checkLimit(inp);updFast();renderGratisPreview();}
 function centerTxt(s,w){w=w||28;s=s.toString().replace(/[èéêëÈÉ]/g,'e').replace(/[àâÀÂ]/g,'a').replace(/[òôÒÔ]/g,'o').replace(/[ùûÙÛ]/g,'u').replace(/[çÇ]/g,'c').trim();s=s.replace(/[^\x20-\x7E$\n\r]/g,'');if(s.length>=w)return s.substring(0,w);let pad=Math.floor((w-s.length)/2);return ' '.repeat(pad)+s;}
