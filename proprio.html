@@ -150,10 +150,31 @@ function saveRes(){
   let tirage=resTirage.value,group=resGroup.value,dat=resDate.value||getLockedHaitiDate();
   if(!tirage||!dat){alert('Chwazi Gwoup + Tiraj + Dat');return;}
   if(!TIRAJ_26.includes(tirage)) return alert('Tiraj pa nan 26');
-  // 1. TIRAJ ANKOU — fèmen + 10 minit
-  if(isTirageEnCours(tirage,dat)){
-    return alert('⛔ Tiraj ankou\n\n'+tirage+' '+dat+'\n\nTiraj la poko fèmen + 10 minit. Ou pa ka afiche rezilta a kounya.');
-  }
+
+  // === TCHEKE TIRAJ ANKOU — DIRÈK LA, PA PASE PA LOT FONKSYON ===
+  try{
+    let HEURES_FERM={
+      "Anguilla 10h":"08:50","Anguilla 13h":"11:50","Anguilla 18h":"16:50","Anguilla 21h":"19:50",
+      "FL midi":"13:20","FL soir":"21:30","GA midi":"12:15","GA soir":"18:45",
+      "NY midi":"14:15","NY soir":"22:00","Ganamas":"13:15","Leidsa":"19:45",
+      "Lote dom":"10:50","Loteka":"19:50","Nacional noche":"19:50",
+      "Suerte día":"11:20","Suerte noche":"16:50","Primera día":"10:50","Primera noche":"17:50",
+      "TEN maten":"10:10","TEN midi":"13:10","TEN swa":"19:10",
+      "Texas maten":"10:45","Texas midi":"13:10","Texas swa":"18:45","Real":"11:45"
+    };
+    let hf=HEURES_FERM[tirage];
+    if(hf && dat===getLockedHaitiDate()){
+      let p=hf.split(':');
+      let now=getHaitiNow();
+      let ferm=new Date(now);
+      ferm.setHours(parseInt(p[0]),parseInt(p[1]),0,0);
+      let limite=new Date(ferm.getTime()+10*60*1000);
+      if(now < limite){
+        return alert('⛔ Tiraj ankou\n\n'+tirage+' '+dat+'\n\nTiraj la poko fèmen + 10 minit. Ou pa ka afiche rezilta a kounya.');
+      }
+    }
+  }catch(e){}
+
   let l3Raw=rrL3.value.replace(/\D/g,'');
   let r2=rr2.value.replace(/\D/g,'').slice(-2).padStart(2,'0');
   let r3=rr3.value.replace(/\D/g,'').slice(-2).padStart(2,'0');
@@ -167,7 +188,6 @@ function saveRes(){
   let key=dat+'_'+cleanKey;
   let o={tirage,group,dat,r1,r2,r3,l3,m1,m2,m3,l4,l5,key,id:key,proprioId:MY_PROPRIO_ID,source:'proprio',createdAt:Date.now(),dateHaiti:dat,updatedAt:Date.now()};
   db.ref('results/'+key).once('value').then(oldSnap=>{
-    // 2. REZILTA DEJA AFICHE — bloke nèt
     if(oldSnap.exists() && oldSnap.val() && oldSnap.val().l3){
       let old=oldSnap.val();
       if(isSuperResult(old)){
@@ -175,7 +195,6 @@ function saveRes(){
       }
       return alert('⛔ Rezilta déjà afiche\n\n'+tirage+' '+dat+'\n\nRezilta sa a deja afiche. Ou pa ka afiche l ankò.');
     }
-    // Si pa gen ansyen rezilta, nou afiche l
     let updates={};
     updates['results/'+key]=o;
     updates['resultsByDate/'+dat+'/'+cleanKey]=o;
