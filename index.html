@@ -143,11 +143,21 @@ function saveResult(){
   if(isTirageEnCours(tirage,dat)){saveMsg.innerHTML='<span style="color:#c62828">⛔ Tiraj ankou (pa afiche, pa a background) - 26 EGZAKT - PA GATE</span>';return alert('⛔ Tiraj ankou\n\n'+tirage+' '+dat+' - 26 EGZAKT - PA GATE');}
   let l3=document.getElementById('rL3').value.replace(/\D/g,'').slice(-3);let r1=document.getElementById('r1').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r2=document.getElementById('r2').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r3=document.getElementById('r3').value.replace(/\D/g,'').slice(-2).padStart(2,'0');
   if(!l3||!r1||!r2||!r3) return alert('Ranpli 4 kaz: Loto3 + 1er 2e 3e lo - 26 EGZAKT - PA GATE');
-  let m1=r1+r2,m2=r1+r3,m3=r2+r3,l4=r2+r3,l5=(l3+r2).slice(-5);let cleanKey=sanitizeKey(tirage);let key=dat+'_'+cleanKey;
-  let pid=(typeof CUR!=='undefined'&&CUR&&(CUR.proprioId||CUR._key))?(CUR.proprioId||CUR._key):(localStorage.getItem('proprioId')||'proprio');
-  let d={tirage,dat,r1,r2,r3,m1,m2,m3,l3,l4,l5,key,id:key,proprioId:pid,source:'proprio',createdAt:Date.now(),dateHaiti:dat,updatedAt:Date.now()};
+  let m1=r1+r2,m2=r1+r3,m3=r2+r3,l4=r2+r3,l5=(l3+r2).slice(-5);let cleanKey=sanitizeKey(tirage);let key=dat+'_'+cleanKey;let d={tirage,dat,r1,r2,r3,m1,m2,m3,l3,l4,l5,key,id:key,proprioId:'super',source:'super',createdAt:Date.now(),dateHaiti:dat,updatedAt:Date.now()};
   db.ref('results/'+key).once('value').then(oldSnap=>{
-    if(oldSnap.exists()&&oldSnap.val()&&oldSnap.val().l3){saveMsg.innerHTML='<span style="color:#c62828">⛔ Rezilta déjà afiche - 26 EGZAKT - PA GATE</span>';return alert('⛔ Rezilta déjà afiche\n\n'+tirage+' '+dat+' - 26 EGZAKT - PA GATE\n\nRezilta sa a deja afiche. Ou pa ka afiche l ankò.');}
+    if(oldSnap.exists()&&oldSnap.val()&&oldSnap.val().l3){
+      let old=oldSnap.val();
+      // 1. Menm chif yo — se doublon, bloke
+      if(old.l3===l3&&old.r1===r1&&old.r2===r2&&old.r3===r3){
+        saveMsg.innerHTML='<span style="color:#ef6c00">⚠️ Rezilta déjà afiche - 26 EGZAKT - PA GATE</span>';
+        return alert('⛔ Rezilta déjà afiche\n\n'+tirage+' '+dat+' - 26 EGZAKT - PA GATE');
+      }
+      // 2. Chif diferan — SÈL SUPER ka modifye, men fòk li konfime
+      if(!confirm('⛔ Rezilta déjà afiche\n\n'+tirage+' '+dat+'\nAnsyen: L3 '+old.l3+' 1er '+old.r1+' 2e '+old.r2+' 3e '+old.r3+'\nNouvo: L3 '+l3+' 1er '+r1+' 2e '+r2+' 3e '+r3+'\n\nOu se SUPER — ou vle MODIFYE l ?')){
+        return;
+      }
+      db.ref('resultsHistory/'+key+'_'+Date.now()).set(old);
+    }
     let updates={};updates['results/'+key]=d;updates['resultsByDate/'+dat+'/'+cleanKey]=d;updates['resultsByDate/'+dat+'/'+tirage]=d;updates['resultsLatest/'+cleanKey]=d;
     db.ref().update(updates).then(()=>{
       saveMsg.innerHTML='<span style="color:#2e7d32">✅ SAVE - 26 EGZAKT FOTO - '+tirage+' '+dat+' L3 '+l3+' 1er '+r1+' 2e '+r2+' 3e '+r3+' - YON SÈL LIS - PA GATE</span>';
