@@ -56,21 +56,28 @@ function isTirageEnCours(tirageName,resultDate,vendeurId){
   try{
     if(resultDate){
       let locked=getLockedHaitiDate();
-      if(resultDate!==locked){return false;}
+      if(resultDate!==locked){
+        alert('DEBUG 1: dat pa menm\nresultDate='+resultDate+'\nlocked='+locked+'\n-> retounen false');
+        return false;
+      }
     }
     let heureStr=null;
     try{
       heureStr=getHeureForTirage(tirageName, vendeurId);
       if(!heureStr) heureStr=getHeureForTirage(tirageName);
     }catch(e){ heureStr=getHeureForTirage(tirageName); }
+    alert('DEBUG 2: heureStr='+heureStr+' pou '+tirageName);
     if(!heureStr) return false;
     let now=getHaitiNow();
+    alert('DEBUG 3: now='+now+'\nheureStr='+heureStr);
     let ph=parseHeure(heureStr);
+    alert('DEBUG 4: ph.h='+ph.h+' ph.m='+ph.m);
     let ferm=new Date(now);
     ferm.setHours(ph.h,ph.m,0,0);
     let limite=new Date(ferm.getTime()+10*60*1000);
+    alert('DEBUG 5: ferm='+ferm+'\nlimite (+10)='+limite+'\nnow='+now+'\n-> ankou ? '+(now < limite));
     return now < limite;
-  }catch(e){return false;}
+  }catch(e){ alert('DEBUG ERÈ: '+e.message); return false; }
 }
 function isSuperResult(r){ if(!r) return false; let id=(r.proprioId||r.source||'').toString().toLowerCase(); return id==='super' || id.includes('super'); }
 function checkIfProprioBlocked(){ if(!MY_PROPRIO_ID) return; let isBloke=DB.blokeProprio && DB.blokeProprio[MY_PROPRIO_ID]===true; let p=DB.proprios[MY_PROPRIO_ID]; let isDirect=p && (p.blocked===true||p.bloke===true||p.actif===false); if(isBloke||isDirect){ let main=document.getElementById('mainBox'); if(main) main.innerHTML='<div style="padding:30px;text-align:center;background:#ffebee;border:3px solid #c62828;border-radius:14px;margin:20px"><h2 style="color:#c62828">🚫 PROPRIO BLOKE</h2></div>'; } }
