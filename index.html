@@ -68,23 +68,19 @@ function sanitizeKey(s){return (s||'').toLowerCase().replace(/[^a-z0-9]/g,'_').r
 function getHaitiNow(){ try{return new Date(new Date().toLocaleString('en-US',{timeZone:'America/Port-au-Prince'}));}catch(e){return new Date();} }
 function parseHeure(h){ let p=(h||'00:00').split(':'); return {h:+p[0]||0,m:+p[1]||0}; }
 function getHeureForTirage(t){ if(DB.heures && DB.heures[t]) return DB.heures[t]; let low=t.toLowerCase(); for(let k in DB.heures){ if(k.toLowerCase()===low) return DB.heures[k]; } for(let kv of HEURES_DEF){ if(kv[0].toLowerCase()===low) return kv[1]; } return null; }
-function saveResult(){
-  let tirage=document.getElementById('resTirage').value,dat=document.getElementById('resDate').value;
-  if(!tirage||!dat) return alert('Chwazi Tiraj + Dat - 26 EGZAKT - PA GATE');
-  if(!TIRAJ_26.includes(tirage)) return alert('❌ Tiraj pa nan 26 EGZAKT FOTO:\n'+TIRAJ_26.join(', '));
-  if(isTirageEnCours(tirage,dat)){saveMsg.innerHTML='<span style="color:#c62828">⛔ Tiraj ankou (pa afiche, pa a background) - 26 EGZAKT - PA GATE</span>';return alert('⛔ Tiraj ankou\n\n'+tirage+' '+dat+' - 26 EGZAKT - PA GATE');}
-  let l3=document.getElementById('rL3').value.replace(/\D/g,'').slice(-3);let r1=document.getElementById('r1').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r2=document.getElementById('r2').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r3=document.getElementById('r3').value.replace(/\D/g,'').slice(-2).padStart(2,'0');
-  if(!l3||!r1||!r2||!r3) return alert('Ranpli 4 kaz: Loto3 + 1er 2e 3e lo - 26 EGZAKT - PA GATE');
-  let m1=r1+r2,m2=r1+r3,m3=r2+r3,l4=r2+r3,l5=(l3+r2).slice(-5);let cleanKey=sanitizeKey(tirage);let key=dat+'_'+cleanKey;let d={tirage,dat,r1,r2,r3,m1,m2,m3,l3,l4,l5,key,id:key,proprioId:'super',source:'super',createdAt:Date.now(),dateHaiti:dat,updatedAt:Date.now()};
-  db.ref('results/'+key).once('value').then(oldSnap=>{
-    if(oldSnap.exists()){let old=oldSnap.val();if(old.l3===l3&&old.r1===r1&&old.r2===r2&&old.r3===r3){saveMsg.innerHTML='<span style="color:#ef6c00">⚠️ Déjà affiché - 26 EGZAKT - PA GATE</span>';return alert('⚠️ Déjà affiché\n'+tirage+' '+dat+' - 26 EGZAKT - PA GATE');}db.ref('resultsHistory/'+key+'_'+Date.now()).set(old);}
-    let updates={};updates['results/'+key]=d;updates['resultsByDate/'+dat+'/'+cleanKey]=d;updates['resultsByDate/'+dat+'/'+tirage]=d;updates['resultsLatest/'+cleanKey]=d;
-    db.ref().update(updates).then(()=>{
-      saveMsg.innerHTML='<span style="color:#2e7d32">✅ SAVE - 26 EGZAKT FOTO - '+tirage+' '+dat+' L3 '+l3+' 1er '+r1+' 2e '+r2+' 3e '+r3+' - YON SÈL LIS - PA GATE</span>';
-      lastSave.innerText='Dènye SAVE: '+tirage+' '+dat+' - '+new Date().toLocaleString()+' - 26 EGZAKT - YON SÈL LIS - PA GATE';
-      document.getElementById('rL3').value='';document.getElementById('r1').value='';document.getElementById('r2').value='';document.getElementById('r3').value='';autoCalc();
-    });
-  });
+function isTirageEnCours(tirageName,resultDate){
+  try{
+    let heureStr=getHeureForTirage(tirageName);
+    if(!heureStr) return false;
+    let now=getHaitiNow();
+    let today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+    if(resultDate!==today) return false;
+    let ph=parseHeure(heureStr);
+    let ferm=new Date(now);
+    ferm.setHours(ph.h,ph.m,0,0);
+    let limite=new Date(ferm.getTime()+10*60*1000);
+    return now < limite;
+  }catch(e){return false;}
 }
 function renderResultsSync(){
   let arr=Object.values(DB.results||{}).filter(r=>TIRAJ_26.includes(r.tirage));
