@@ -68,20 +68,7 @@ function sanitizeKey(s){return (s||'').toLowerCase().replace(/[^a-z0-9]/g,'_').r
 function getHaitiNow(){ try{return new Date(new Date().toLocaleString('en-US',{timeZone:'America/Port-au-Prince'}));}catch(e){return new Date();} }
 function parseHeure(h){ let p=(h||'00:00').split(':'); return {h:+p[0]||0,m:+p[1]||0}; }
 function getHeureForTirage(t){ if(DB.heures && DB.heures[t]) return DB.heures[t]; let low=t.toLowerCase(); for(let k in DB.heures){ if(k.toLowerCase()===low) return DB.heures[k]; } for(let kv of HEURES_DEF){ if(kv[0].toLowerCase()===low) return kv[1]; } return null; }
-function isTirageEnCours(tirageName,resultDate){
-  try{
-    let heureStr=getHeureForTirage(tirageName);
-    if(!heureStr) return false;
-    let now=getHaitiNow();
-    let today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
-    if(resultDate!==today) return false;
-    let ph=parseHeure(heureStr);
-    let ferm=new Date(now);
-    ferm.setHours(ph.h,ph.m,0,0);
-    let limite=new Date(ferm.getTime()+10*60*1000);
-    return now < limite;
-  }catch(e){return false;}
-}
+
 function autoCalc(){let l3=document.getElementById('rL3').value.replace(/\D/g,'').slice(-3);let r1=document.getElementById('r1').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r2=document.getElementById('r2').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r3=document.getElementById('r3').value.replace(/\D/g,'').slice(-2).padStart(2,'0');if(!document.getElementById('rL3').value) l3='';if(!document.getElementById('r1').value) r1='';if(!document.getElementById('r2').value) r2='';if(!document.getElementById('r3').value) r3='';let m1=r1&&r2?r1+r2:'----';let m2=r1&&r3?r1+r3:'----';let m3=r2&&r3?r2+r3:'----';let l4=r2&&r3?r2+r3:'----';let l5=l3&&r2?(l3+r2).slice(-5):'-----';document.getElementById('autoM1').innerText=m1;document.getElementById('autoM2').innerText=m2;document.getElementById('autoM3').innerText=m3;document.getElementById('autoL4').innerText=l4;document.getElementById('autoL5').innerText=l5;document.getElementById('autoPreview').style.display=(l3||r1||r2||r3)?'block':'none';}
 function loginSuper(){let pass=superPassInput.value.trim();if(!pass){loginMsg.innerText='Antre modpas';return;}db.ref('config/superPass').once('value').then(snap=>{let real=snap.val()||"000000";if(pass===real){localStorage.setItem('superAuth','1');loginSuperBox();}else{loginMsg.innerText='❌ Modpas pa bon';}});}
 function loginSuperBox(){document.getElementById('loginSuper').style.display='none';document.getElementById('mainSuper').style.display='block';listenFirebase();setToday();}
