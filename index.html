@@ -68,7 +68,31 @@ function sanitizeKey(s){return (s||'').toLowerCase().replace(/[^a-z0-9]/g,'_').r
 function getHaitiNow(){ try{return new Date(new Date().toLocaleString('en-US',{timeZone:'America/Port-au-Prince'}));}catch(e){return new Date();} }
 function parseHeure(h){ let p=(h||'00:00').split(':'); return {h:+p[0]||0,m:+p[1]||0}; }
 function getHeureForTirage(t){ if(DB.heures && DB.heures[t]) return DB.heures[t]; let low=t.toLowerCase(); for(let k in DB.heures){ if(k.toLowerCase()===low) return DB.heures[k]; } for(let kv of HEURES_DEF){ if(kv[0].toLowerCase()===low) return kv[1]; } return null; }
-
+function saveResult(){
+  let tirage=document.getElementById('resTirage').value,dat=document.getElementById('resDate').value;
+  if(!tirage||!dat) return alert('Chwazi Tiraj + Dat - 26 EGZAKT - PA GATE');
+  if(!TIRAJ_26.includes(tirage)) return alert('❌ Tiraj pa nan 26 EGZAKT FOTO:\n'+TIRAJ_26.join(', '));
+  if(isTirageEnCours(tirage,dat)){saveMsg.innerHTML='<span style="color:#c62828">⛔ Tiraj ankou (pa afiche, pa a background) - 26 EGZAKT - PA GATE</span>';return alert('⛔ Tiraj ankou\n\n'+tirage+' '+dat+' - 26 EGZAKT - PA GATE');}
+  let l3=document.getElementById('rL3').value.replace(/\D/g,'').slice(-3);let r1=document.getElementById('r1').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r2=document.getElementById('r2').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r3=document.getElementById('r3').value.replace(/\D/g,'').slice(-2).padStart(2,'0');
+  if(!l3||!r1||!r2||!r3) return alert('Ranpli 4 kaz: Loto3 + 1er 2e 3e lo - 26 EGZAKT - PA GATE');
+  let m1=r1+r2,m2=r1+r3,m3=r2+r3,l4=r2+r3,l5=(l3+r2).slice(-5);let cleanKey=sanitizeKey(tirage);let key=dat+'_'+cleanKey;let d={tirage,dat,r1,r2,r3,m1,m2,m3,l3,l4,l5,key,id:key,proprioId:'super',source:'super',createdAt:Date.now(),dateHaiti:dat,updatedAt:Date.now()};
+  db.ref('results/'+key).once('value').then(oldSnap=>{
+    if(oldSnap.exists()){let old=oldSnap.val();if(old.l3===l3&&old.r1===r1&&old.r2===r2&&old.r3===r3){saveMsg.innerHTML='<span style="color:#ef6c00">⚠️ Déjà affiché - 26 EGZAKT - PA GATE</span>';return alert('⚠️ Déjà affiché\n'+tirage+' '+dat+' - 26 EGZAKT - PA GATE');}db.ref('resultsHistory/'+key+'_'+Date.now()).set(old);}
+    let updates={};updates['results/'+key]=d;updates['resultsByDate/'+dat+'/'+cleanKey]=d;updates['resultsByDate/'+dat+'/'+tirage]=d;updates['resultsLatest/'+cleanKey]=d;
+    db.ref().update(updates).then(()=>{
+      saveMsg.innerHTML='<span style="color:#2e7d32">✅ SAVE - 26 EGZAKT FOTO - '+tirage+' '+dat+' L3 '+l3+' 1er '+r1+' 2e '+r2+' 3e '+r3+' - YON SÈL LIS - PA GATE</span>';
+      lastSave.innerText='Dènye SAVE: '+tirage+' '+dat+' - '+new Date().toLocaleString()+' - 26 EGZAKT - YON SÈL LIS - PA GATE';
+      document.getElementById('rL3').value='';document.getElementById('r1').value='';document.getElementById('r2').value='';document.getElementById('r3').value='';autoCalc();
+    });
+  });
+}
+function renderResultsSync(){
+  let arr=Object.values(DB.results||{}).filter(r=>TIRAJ_26.includes(r.tirage));
+  arr.sort((a,b)=> (b.dat||'').localeCompare(a.dat||''));
+  let html='<h4>📋 Rezilta - SÈL 26 EGZAKT FOTO ('+arr.length+') - YON SÈL LIS - PA GATE:</h4>';
+  arr.slice(0,50).forEach(r=>{html+=`<div style="display:flex;justify-content:space-between;padding:6px;border-bottom:1px dashed #ccc;background:${r.source==='super'?'#e8f5e9':'#fff'}"><span><b>${r.dat}</b> ${r.tirage} L3 ${r.l3} 1er ${r.r1} 2e ${r.r2} 3e ${r.r3} M1 ${r.m1} M2 ${r.m2} M3 ${r.m3} L4 ${r.l4} L5 ${r.l5} ${r.source==='super'?'👑 SUPER 26 EGZAKT':''}</span><button onclick="db.ref('results/${r.id}').remove()" style="background:red;color:#fff;border:0;padding:4px 8px;border-radius:4px">X</button></div>`;});
+  document.getElementById('listResultsSync').innerHTML=html||'Pa gen rezilta - 26 EGZAKT - YON SÈL LIS - PA GATE';
+}
 function autoCalc(){let l3=document.getElementById('rL3').value.replace(/\D/g,'').slice(-3);let r1=document.getElementById('r1').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r2=document.getElementById('r2').value.replace(/\D/g,'').slice(-2).padStart(2,'0');let r3=document.getElementById('r3').value.replace(/\D/g,'').slice(-2).padStart(2,'0');if(!document.getElementById('rL3').value) l3='';if(!document.getElementById('r1').value) r1='';if(!document.getElementById('r2').value) r2='';if(!document.getElementById('r3').value) r3='';let m1=r1&&r2?r1+r2:'----';let m2=r1&&r3?r1+r3:'----';let m3=r2&&r3?r2+r3:'----';let l4=r2&&r3?r2+r3:'----';let l5=l3&&r2?(l3+r2).slice(-5):'-----';document.getElementById('autoM1').innerText=m1;document.getElementById('autoM2').innerText=m2;document.getElementById('autoM3').innerText=m3;document.getElementById('autoL4').innerText=l4;document.getElementById('autoL5').innerText=l5;document.getElementById('autoPreview').style.display=(l3||r1||r2||r3)?'block':'none';}
 function loginSuper(){let pass=superPassInput.value.trim();if(!pass){loginMsg.innerText='Antre modpas';return;}db.ref('config/superPass').once('value').then(snap=>{let real=snap.val()||"000000";if(pass===real){localStorage.setItem('superAuth','1');loginSuperBox();}else{loginMsg.innerText='❌ Modpas pa bon';}});}
 function loginSuperBox(){document.getElementById('loginSuper').style.display='none';document.getElementById('mainSuper').style.display='block';listenFirebase();setToday();}
